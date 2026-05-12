@@ -1,0 +1,1233 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>网页版跳一跳小游戏</title>
+  <style>
+    :root {
+      --ink: #23303d;
+      --muted: #667483;
+      --panel: rgba(255, 255, 255, 0.86);
+      --line: rgba(35, 48, 61, 0.13);
+      --accent: #1e9a75;
+      --accent-strong: #127759;
+      --warn: #c8583d;
+      --shadow: rgba(36, 48, 63, 0.18);
+      --needle: 0%;
+      --safe-start: 40%;
+      --safe-width: 20%;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      color: var(--ink);
+      font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", Arial, sans-serif;
+      background:
+        linear-gradient(180deg, #eef5f1 0%, #e8eef4 48%, #f7f1e8 100%);
+    }
+
+    body {
+      min-width: 320px;
+    }
+
+    .app {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      min-height: 560px;
+      isolation: isolate;
+    }
+
+    canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 0;
+    }
+
+    .hud {
+      position: absolute;
+      top: 18px;
+      left: 18px;
+      right: 18px;
+      z-index: 2;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      pointer-events: none;
+    }
+
+    .scorebox,
+    .statusbox {
+      pointer-events: auto;
+      padding: 12px 14px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      box-shadow: 0 14px 38px var(--shadow);
+      backdrop-filter: blur(14px);
+      border-radius: 8px;
+    }
+
+    .scorebox {
+      min-width: 112px;
+    }
+
+    .label {
+      margin-bottom: 2px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.2;
+    }
+
+    .score {
+      font-size: 34px;
+      line-height: 1;
+      font-weight: 800;
+      letter-spacing: 0;
+    }
+
+    .best-score {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.2;
+      font-weight: 800;
+    }
+
+    .best-score span {
+      color: var(--accent-strong);
+      font-weight: 900;
+    }
+
+    .statusbox {
+      max-width: min(430px, calc(100vw - 160px));
+      text-align: right;
+    }
+
+    .status {
+      font-size: 16px;
+      font-weight: 800;
+      line-height: 1.35;
+    }
+
+    .substatus {
+      margin-top: 3px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.35;
+    }
+
+    .controls {
+      position: absolute;
+      left: 50%;
+      bottom: 22px;
+      z-index: 3;
+      width: min(720px, calc(100vw - 28px));
+      transform: translateX(-50%);
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      align-items: end;
+    }
+
+    .meter-panel,
+    .button-panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      box-shadow: 0 16px 42px var(--shadow);
+      backdrop-filter: blur(14px);
+      border-radius: 8px;
+    }
+
+    .meter-panel {
+      padding: 13px 14px 15px;
+    }
+
+    .meter-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.25;
+    }
+
+    .distance {
+      color: var(--ink);
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .meter {
+      position: relative;
+      height: 18px;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid rgba(35, 48, 61, 0.12);
+      background:
+        linear-gradient(90deg, #dbe5ec 0%, #dfe9e3 38%, #f0dfc4 72%, #ecc0b0 100%);
+    }
+
+    .safe-zone {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: var(--safe-start);
+      width: var(--safe-width);
+      background:
+        repeating-linear-gradient(
+          45deg,
+          rgba(22, 146, 107, 0.94),
+          rgba(22, 146, 107, 0.94) 8px,
+          rgba(19, 124, 93, 0.94) 8px,
+          rgba(19, 124, 93, 0.94) 16px
+        );
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.42) inset;
+    }
+
+    .needle {
+      position: absolute;
+      top: -4px;
+      left: var(--needle);
+      width: 4px;
+      height: 26px;
+      transform: translateX(-2px);
+      border-radius: 999px;
+      background: #23303d;
+      box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.9);
+    }
+
+    .button-panel {
+      padding: 10px;
+      display: grid;
+      grid-template-columns: repeat(3, max-content);
+      gap: 8px;
+    }
+
+    button {
+      min-height: 42px;
+      border: 1px solid rgba(35, 48, 61, 0.14);
+      border-radius: 8px;
+      padding: 0 14px;
+      color: var(--ink);
+      background: #ffffff;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 150ms ease, background 150ms ease, color 150ms ease;
+    }
+
+    button:hover {
+      transform: translateY(-1px);
+    }
+
+    button:active {
+      transform: translateY(1px);
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+      opacity: 0.48;
+      transform: none;
+    }
+
+    .primary {
+      color: #ffffff;
+      border-color: transparent;
+      background: var(--accent);
+    }
+
+    .primary.listening {
+      background: var(--warn);
+    }
+
+    .jump {
+      color: #ffffff;
+      border-color: transparent;
+      background: #2f6f96;
+    }
+
+    .toast {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      z-index: 4;
+      transform: translate(-50%, -50%);
+      min-width: min(320px, calc(100vw - 36px));
+      padding: 18px 22px;
+      border-radius: 8px;
+      text-align: center;
+      color: #ffffff;
+      background: rgba(35, 48, 61, 0.86);
+      box-shadow: 0 18px 44px rgba(20, 30, 42, 0.28);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 180ms ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+    }
+
+    .toast-title {
+      font-size: 24px;
+      font-weight: 900;
+      line-height: 1.2;
+    }
+
+    .toast-text {
+      margin-top: 6px;
+      font-size: 14px;
+      color: rgba(255, 255, 255, 0.78);
+    }
+
+    @media (max-width: 700px) {
+      .app {
+        min-height: 520px;
+      }
+
+      .hud {
+        top: 12px;
+        left: 12px;
+        right: 12px;
+      }
+
+      .scorebox,
+      .statusbox {
+        padding: 10px 11px;
+      }
+
+      .scorebox {
+        min-width: 86px;
+      }
+
+      .score {
+        font-size: 28px;
+      }
+
+      .best-score {
+        margin-top: 7px;
+        padding-top: 7px;
+        font-size: 12px;
+      }
+
+      .statusbox {
+        max-width: calc(100vw - 120px);
+      }
+
+      .status {
+        font-size: 14px;
+      }
+
+      .substatus {
+        font-size: 12px;
+      }
+
+      .controls {
+        grid-template-columns: 1fr;
+        gap: 9px;
+        bottom: 12px;
+      }
+
+      .button-panel {
+        grid-template-columns: repeat(3, 1fr);
+      }
+
+      button {
+        width: 100%;
+        padding: 0 9px;
+        font-size: 13px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app" aria-label="跳一跳小游戏">
+    <canvas id="gameCanvas"></canvas>
+
+    <section class="hud" aria-live="polite">
+      <div class="scorebox">
+        <div class="label">当前得分</div>
+        <div class="score" id="score">0</div>
+        <div class="best-score">最高 <span id="bestScore">0</span></div>
+      </div>
+
+      <div class="statusbox">
+        <div class="status" id="status">看准绿色落点区，说“跳”</div>
+        <div class="substatus" id="speechInfo">点击“开启语音”后，允许麦克风权限。</div>
+      </div>
+    </section>
+
+    <section class="controls">
+      <div class="meter-panel">
+        <div class="meter-top">
+          <span id="hint">力度指针进入绿色区时发出指令</span>
+          <span class="distance" id="distance">距离 0</span>
+        </div>
+        <div class="meter" aria-label="跳跃力度条">
+          <div class="safe-zone"></div>
+          <div class="needle"></div>
+        </div>
+      </div>
+
+      <div class="button-panel">
+        <button class="primary" id="micButton" type="button">开启语音</button>
+        <button class="jump" id="jumpButton" type="button">手动跳</button>
+        <button id="restartButton" type="button">重开</button>
+      </div>
+    </section>
+
+    <div class="toast" id="toast" role="status" aria-live="polite">
+      <div class="toast-title" id="toastTitle"></div>
+      <div class="toast-text" id="toastText"></div>
+    </div>
+  </main>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d");
+      const scoreEl = document.getElementById("score");
+      const bestScoreEl = document.getElementById("bestScore");
+      const statusEl = document.getElementById("status");
+      const speechInfoEl = document.getElementById("speechInfo");
+      const hintEl = document.getElementById("hint");
+      const distanceEl = document.getElementById("distance");
+      const micButton = document.getElementById("micButton");
+      const jumpButton = document.getElementById("jumpButton");
+      const restartButton = document.getElementById("restartButton");
+      const toast = document.getElementById("toast");
+      const toastTitle = document.getElementById("toastTitle");
+      const toastText = document.getElementById("toastText");
+      const bestScoreKey = "voiceJumpJumpBestScore";
+      const speechTriggerCooldown = 50;
+
+      const state = {
+        width: 0,
+        height: 0,
+        dpr: 1,
+        score: 0,
+        bestScore: loadBestScore(),
+        mode: "ready",
+        current: null,
+        target: null,
+        piece: { x: 0, y: 0, lift: 0, drop: 0 },
+        power: {
+          min: 66,
+          max: 230,
+          value: 66,
+          direction: 1,
+          speed: 158,
+          wasInSafe: false
+        },
+        jump: null,
+        pan: null,
+        failStart: 0,
+        failTimer: null,
+        toastTimer: null,
+        lastScanSound: 0,
+        audio: {
+          ctx: null,
+          enabled: false,
+          unavailable: false
+        },
+        lastFrame: performance.now()
+      };
+
+      const platformColors = [
+        { top: "#f3c86a", left: "#d29b46", right: "#b87c35", rim: "#fff0bb" },
+        { top: "#79c7b0", left: "#4f9f8d", right: "#347f73", rim: "#d8fff2" },
+        { top: "#9eb7dc", left: "#718bb4", right: "#566f99", rim: "#e7f0ff" },
+        { top: "#e78f78", left: "#c96d5a", right: "#a95648", rim: "#ffe1d8" },
+        { top: "#c4be6f", left: "#9a9149", right: "#7c7439", rim: "#fff9c6" }
+      ];
+
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      let recognition = null;
+      let wantsListening = false;
+      let isListening = false;
+      let lastSpeechJump = 0;
+
+      function clamp(value, min, max) {
+        return Math.min(max, Math.max(min, value));
+      }
+
+      function random(min, max) {
+        return Math.random() * (max - min) + min;
+      }
+
+      function loadBestScore() {
+        try {
+          const saved = window.localStorage.getItem(bestScoreKey);
+          const parsed = Number.parseInt(saved, 10);
+          return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+        } catch (error) {
+          return 0;
+        }
+      }
+
+      function updateScoreViews() {
+        scoreEl.textContent = String(state.score);
+        bestScoreEl.textContent = String(state.bestScore);
+      }
+
+      function saveBestScore() {
+        if (state.score <= state.bestScore) {
+          updateScoreViews();
+          return false;
+        }
+
+        state.bestScore = state.score;
+        updateScoreViews();
+        try {
+          window.localStorage.setItem(bestScoreKey, String(state.bestScore));
+        } catch (error) {
+          // localStorage may be unavailable in a few privacy modes; the game still runs.
+        }
+        return true;
+      }
+
+      function ensureAudio(forceEnable = false) {
+        if (forceEnable) {
+          state.audio.enabled = true;
+        }
+
+        if (!state.audio.enabled || state.audio.unavailable) {
+          return false;
+        }
+
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) {
+          state.audio.unavailable = true;
+          return false;
+        }
+
+        if (!state.audio.ctx) {
+          state.audio.ctx = new AudioContextClass();
+        }
+
+        if (state.audio.ctx.state === "suspended") {
+          state.audio.ctx.resume().catch(() => {});
+        }
+
+        return true;
+      }
+
+      function unlockAudio() {
+        ensureAudio(true);
+      }
+
+      function playTone(options) {
+        if (!ensureAudio()) {
+          return;
+        }
+
+        const ctxAudio = state.audio.ctx;
+        const start = ctxAudio.currentTime + (options.delay || 0);
+        const duration = options.duration || 0.12;
+        const osc = ctxAudio.createOscillator();
+        const gain = ctxAudio.createGain();
+
+        osc.type = options.type || "sine";
+        osc.frequency.setValueAtTime(options.frequency || 440, start);
+        if (options.slideTo) {
+          osc.frequency.exponentialRampToValueAtTime(options.slideTo, start + duration);
+        }
+
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(options.volume || 0.05, start + 0.014);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+
+        osc.connect(gain);
+        gain.connect(ctxAudio.destination);
+        osc.start(start);
+        osc.stop(start + duration + 0.04);
+      }
+
+      function playSuccessSound() {
+        playTone({ frequency: 660, duration: 0.12, type: "triangle", volume: 0.07 });
+        playTone({ frequency: 988, duration: 0.14, type: "triangle", volume: 0.055, delay: 0.08 });
+      }
+
+      function playMissSound() {
+        playTone({ frequency: 170, slideTo: 74, duration: 0.34, type: "sawtooth", volume: 0.055 });
+      }
+
+      function playScanSound() {
+        playTone({ frequency: 520, duration: 0.045, type: "sine", volume: 0.022 });
+      }
+
+      function easeInOut(t) {
+        return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      }
+
+      function easeOut(t) {
+        return 1 - Math.pow(1 - t, 3);
+      }
+
+      function basePoint() {
+        return {
+          x: state.width * 0.5,
+          y: state.height * (state.width < 640 ? 0.58 : 0.61)
+        };
+      }
+
+      function updateJumpRange() {
+        const shortSide = Math.min(state.width, state.height);
+        state.power.min = Math.max(58, Math.min(78, shortSide * 0.14));
+        state.power.max = Math.max(150, Math.min(270, state.width * 0.45 + 42, state.height * 0.33 + 42));
+        state.power.value = clamp(state.power.value, state.power.min, state.power.max);
+      }
+
+      function createPlatform(x, y, size, colorIndex) {
+        const color = platformColors[colorIndex % platformColors.length];
+        return {
+          x,
+          y,
+          rx: size,
+          ry: size * 0.55,
+          h: Math.max(26, size * 0.43),
+          color
+        };
+      }
+
+      function generateTarget(fromPlatform) {
+        const margin = Math.max(58, Math.min(92, state.width * 0.16));
+        const minLen = clamp(state.power.min + 34, 96, 132);
+        const maxLen = Math.max(minLen + 34, state.power.max - 24);
+        const length = random(minLen, maxLen);
+        const side = Math.random() > 0.5 ? 1 : -1;
+        let dir = { x: 0.82 * side, y: -0.57 };
+        let x = fromPlatform.x + dir.x * length;
+        let y = fromPlatform.y + dir.y * length;
+
+        if (x < margin || x > state.width - margin) {
+          dir = { x: -dir.x, y: dir.y };
+          x = fromPlatform.x + dir.x * length;
+          y = fromPlatform.y + dir.y * length;
+        }
+
+        const safeY = Math.max(138, Math.min(state.height - 150, y));
+        const colorIndex = Math.floor(random(0, platformColors.length));
+        const size = random(
+          Math.max(38, Math.min(52, state.width * 0.11)),
+          Math.max(54, Math.min(76, state.width * 0.16))
+        );
+        const target = createPlatform(x, safeY, size, colorIndex);
+        const dx = target.x - fromPlatform.x;
+        const dy = target.y - fromPlatform.y;
+        const dist = Math.hypot(dx, dy);
+
+        target.distance = dist;
+        target.dir = {
+          x: dx / dist,
+          y: dy / dist
+        };
+        target.tolerance = Math.max(20, Math.min(38, target.rx * 0.48));
+        return target;
+      }
+
+      function updateMeterZone() {
+        if (!state.target) {
+          return;
+        }
+
+        const span = state.power.max - state.power.min;
+        const safeStart = clamp(
+          ((state.target.distance - state.target.tolerance - state.power.min) / span) * 100,
+          0,
+          100
+        );
+        const safeEnd = clamp(
+          ((state.target.distance + state.target.tolerance - state.power.min) / span) * 100,
+          0,
+          100
+        );
+        const safeWidth = Math.max(6, safeEnd - safeStart);
+        document.documentElement.style.setProperty("--safe-start", `${safeStart}%`);
+        document.documentElement.style.setProperty("--safe-width", `${safeWidth}%`);
+        distanceEl.textContent = `距离 ${Math.round(state.target.distance)}`;
+      }
+
+      function updateNeedle() {
+        const span = state.power.max - state.power.min;
+        const percent = clamp(((state.power.value - state.power.min) / span) * 100, 0, 100);
+        document.documentElement.style.setProperty("--needle", `${percent}%`);
+      }
+
+      function setStatus(text, extra) {
+        statusEl.textContent = text;
+        if (typeof extra === "string") {
+          speechInfoEl.textContent = extra;
+        }
+      }
+
+      function showToast(title, text, duration = 850) {
+        toastTitle.textContent = title;
+        toastText.textContent = text;
+        toast.classList.add("show");
+        clearTimeout(state.toastTimer);
+        state.toastTimer = setTimeout(() => {
+          toast.classList.remove("show");
+        }, duration);
+      }
+
+      function resetGame() {
+        clearTimeout(state.failTimer);
+        state.failTimer = null;
+        state.score = 0;
+        updateScoreViews();
+        state.mode = "ready";
+        state.jump = null;
+        state.pan = null;
+        state.failStart = 0;
+        state.power.value = state.power.min;
+        state.power.direction = 1;
+        state.power.wasInSafe = false;
+
+        const base = basePoint();
+        state.current = createPlatform(base.x, base.y, Math.max(48, Math.min(68, state.width * 0.13)), 0);
+        state.target = generateTarget(state.current);
+        state.piece.x = state.current.x;
+        state.piece.y = state.current.y;
+        state.piece.lift = 0;
+        state.piece.drop = 0;
+
+        updateMeterZone();
+        updateNeedle();
+        const listenText = isListening ? "正在听：说“跳”。" : "点击“开启语音”后，允许麦克风权限。";
+        setStatus("看准绿色落点区，说“跳”", listenText);
+      }
+
+      function resizeCanvas() {
+        const rect = canvas.getBoundingClientRect();
+        state.width = rect.width;
+        state.height = rect.height;
+        state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(rect.width * state.dpr);
+        canvas.height = Math.round(rect.height * state.dpr);
+        ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+        updateJumpRange();
+        resetGame();
+      }
+
+      function drawDiamond(platform, offsetX, offsetY, alpha = 1) {
+        const x = platform.x + offsetX;
+        const y = platform.y + offsetY;
+        const rx = platform.rx;
+        const ry = platform.ry;
+        const h = platform.h;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        ctx.beginPath();
+        ctx.ellipse(x, y + h + 12, rx * 0.9, ry * 0.42, 0, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(35, 48, 61, 0.14)";
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(x - rx, y);
+        ctx.lineTo(x, y + ry);
+        ctx.lineTo(x, y + ry + h);
+        ctx.lineTo(x - rx, y + h);
+        ctx.closePath();
+        ctx.fillStyle = platform.color.left;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(x + rx, y);
+        ctx.lineTo(x, y + ry);
+        ctx.lineTo(x, y + ry + h);
+        ctx.lineTo(x + rx, y + h);
+        ctx.closePath();
+        ctx.fillStyle = platform.color.right;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(x, y - ry);
+        ctx.lineTo(x + rx, y);
+        ctx.lineTo(x, y + ry);
+        ctx.lineTo(x - rx, y);
+        ctx.closePath();
+        ctx.fillStyle = platform.color.top;
+        ctx.fill();
+
+        const grad = ctx.createLinearGradient(x - rx, y - ry, x + rx, y + ry);
+        grad.addColorStop(0, "rgba(255,255,255,0.42)");
+        grad.addColorStop(0.62, "rgba(255,255,255,0.03)");
+        grad.addColorStop(1, "rgba(25,36,48,0.12)");
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(x, y - ry);
+        ctx.lineTo(x + rx, y);
+        ctx.lineTo(x, y + ry);
+        ctx.lineTo(x - rx, y);
+        ctx.closePath();
+        ctx.strokeStyle = platform.color.rim;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function drawLandingGuide(offsetX, offsetY) {
+        if (!state.target || state.mode === "failed") {
+          return;
+        }
+
+        const x = state.target.x + offsetX;
+        const y = state.target.y + offsetY;
+        const rx = state.target.rx * 0.64;
+        const ry = state.target.ry * 0.64;
+
+        ctx.save();
+        ctx.globalAlpha = state.mode === "ready" ? 0.42 : 0.18;
+        ctx.beginPath();
+        ctx.moveTo(x, y - ry);
+        ctx.lineTo(x + rx, y);
+        ctx.lineTo(x, y + ry);
+        ctx.lineTo(x - rx, y);
+        ctx.closePath();
+        ctx.fillStyle = "#f6fff2";
+        ctx.fill();
+        ctx.strokeStyle = "#1e9a75";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawPath(offsetX, offsetY) {
+        if (!state.current || !state.target) {
+          return;
+        }
+
+        const fromX = state.current.x + offsetX;
+        const fromY = state.current.y + offsetY - state.current.ry * 0.2;
+        const toX = state.target.x + offsetX;
+        const toY = state.target.y + offsetY - state.target.ry * 0.2;
+
+        ctx.save();
+        ctx.setLineDash([8, 10]);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "rgba(35, 48, 61, 0.2)";
+        ctx.beginPath();
+        ctx.moveTo(fromX, fromY);
+        ctx.lineTo(toX, toY);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawPiece(offsetX, offsetY) {
+        const x = state.piece.x + offsetX;
+        const baseY = state.piece.y + offsetY;
+        const lift = state.piece.lift || 0;
+        const drop = state.piece.drop || 0;
+        const y = baseY - lift + drop;
+        const shadowScale = clamp(1 - lift / 230, 0.45, 1);
+
+        ctx.save();
+
+        ctx.beginPath();
+        ctx.ellipse(x, baseY + 23 + drop * 0.16, 23 * shadowScale, 8 * shadowScale, 0, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(35, 48, 61, 0.2)";
+        ctx.fill();
+
+        const body = ctx.createLinearGradient(x - 18, y - 50, x + 18, y + 8);
+        body.addColorStop(0, "#4e6f95");
+        body.addColorStop(0.45, "#223b5c");
+        body.addColorStop(1, "#172c47");
+
+        ctx.beginPath();
+        ctx.moveTo(x - 14, y - 34);
+        ctx.bezierCurveTo(x - 18, y - 19, x - 18, y - 3, x - 10, y + 7);
+        ctx.lineTo(x + 10, y + 7);
+        ctx.bezierCurveTo(x + 18, y - 3, x + 18, y - 19, x + 14, y - 34);
+        ctx.closePath();
+        ctx.fillStyle = body;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.ellipse(x, y - 34, 15, 8, 0, 0, Math.PI * 2);
+        ctx.fillStyle = "#5f82ad";
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(x, y - 49, 13, 0, Math.PI * 2);
+        ctx.fillStyle = "#274767";
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(x - 5, y - 54, 4.3, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.26)";
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      function drawBackground() {
+        const w = state.width;
+        const h = state.height;
+
+        ctx.clearRect(0, 0, w, h);
+
+        const sky = ctx.createLinearGradient(0, 0, 0, h);
+        sky.addColorStop(0, "#edf5f1");
+        sky.addColorStop(0.55, "#e8eef4");
+        sky.addColorStop(1, "#f7f1e8");
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, w, h);
+
+        ctx.save();
+        ctx.globalAlpha = 0.18;
+        ctx.strokeStyle = "#7b8d93";
+        ctx.lineWidth = 1;
+        const grid = 46;
+        const originY = h * 0.78;
+
+        for (let x = -w; x < w * 2; x += grid) {
+          ctx.beginPath();
+          ctx.moveTo(x, originY);
+          ctx.lineTo(x + w, originY + w * 0.45);
+          ctx.stroke();
+        }
+
+        for (let x = -w; x < w * 2; x += grid) {
+          ctx.beginPath();
+          ctx.moveTo(x, originY + w * 0.45);
+          ctx.lineTo(x + w, originY);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function currentOffset() {
+        if (!state.pan) {
+          return { x: 0, y: 0 };
+        }
+
+        const now = performance.now();
+        const t = clamp((now - state.pan.start) / state.pan.duration, 0, 1);
+        const eased = easeInOut(t);
+        return {
+          x: state.pan.dx * eased,
+          y: state.pan.dy * eased
+        };
+      }
+
+      function render() {
+        drawBackground();
+        const offset = currentOffset();
+
+        drawPath(offset.x, offset.y);
+        const platforms = [state.current, state.target].filter(Boolean).sort((a, b) => a.y - b.y);
+        platforms.forEach((platform) => drawDiamond(platform, offset.x, offset.y));
+        drawLandingGuide(offset.x, offset.y);
+        drawPiece(offset.x, offset.y);
+      }
+
+      function isPointOnTarget(point) {
+        const target = state.target;
+        const dx = point.x - target.x;
+        const dy = point.y - target.y;
+        return Math.abs(dx) / (target.rx * 0.72) + Math.abs(dy) / (target.ry * 0.72) <= 1;
+      }
+
+      function triggerJump(source) {
+        if (state.mode !== "ready" || !state.current || !state.target) {
+          return;
+        }
+
+        const power = state.power.value;
+        const landing = {
+          x: state.current.x + state.target.dir.x * power,
+          y: state.current.y + state.target.dir.y * power
+        };
+        const hit = isPointOnTarget(landing);
+        const duration = clamp(520 + power * 1.25, 620, 880);
+
+        state.mode = "jumping";
+        state.jump = {
+          start: performance.now(),
+          duration,
+          fromX: state.piece.x,
+          fromY: state.piece.y,
+          toX: landing.x,
+          toY: landing.y,
+          peak: clamp(82 + power * 0.34, 112, 172),
+          hit,
+          source
+        };
+        setStatus(source === "voice" ? "收到“跳”，起跳！" : "起跳！", isListening ? "语音识别保持开启。" : "可开启语音后直接喊“跳”。");
+      }
+
+      function finishSuccessfulJump() {
+        playSuccessSound();
+        state.score += 1;
+        const isNewBest = saveBestScore();
+        showToast(isNewBest ? "新纪录" : "落稳了", `得分 +1，当前 ${state.score}`);
+
+        state.current = state.target;
+        state.target = generateTarget(state.current);
+
+        const base = basePoint();
+        state.pan = {
+          start: performance.now(),
+          duration: 440,
+          dx: base.x - state.current.x,
+          dy: base.y - state.current.y
+        };
+        state.mode = "panning";
+        updateMeterZone();
+        setStatus("落稳了，准备下一跳", isListening ? "继续说“跳”即可。" : "语音未开启，可点“开启语音”。");
+      }
+
+      function finishFailedJump() {
+        state.mode = "failed";
+        state.failStart = performance.now();
+        playMissSound();
+        showToast("没跳上", "即将重新开始", 1200);
+        setStatus("没跳上，重新开始", isListening ? "语音识别仍在听。" : "点击“开启语音”后可用口令。");
+        state.failTimer = setTimeout(() => {
+          resetGame();
+        }, 1300);
+      }
+
+      function updateJumpAnimation(now) {
+        if (!state.jump) {
+          return;
+        }
+
+        const t = clamp((now - state.jump.start) / state.jump.duration, 0, 1);
+        const eased = easeInOut(t);
+        state.piece.x = state.jump.fromX + (state.jump.toX - state.jump.fromX) * eased;
+        state.piece.y = state.jump.fromY + (state.jump.toY - state.jump.fromY) * eased;
+        state.piece.lift = Math.sin(t * Math.PI) * state.jump.peak;
+
+        if (t >= 1) {
+          const hit = state.jump.hit;
+          state.piece.x = state.jump.toX;
+          state.piece.y = state.jump.toY;
+          state.piece.lift = 0;
+          state.jump = null;
+
+          if (hit) {
+            finishSuccessfulJump();
+          } else {
+            finishFailedJump();
+          }
+        }
+      }
+
+      function updatePan(now) {
+        if (!state.pan) {
+          return;
+        }
+
+        const t = clamp((now - state.pan.start) / state.pan.duration, 0, 1);
+        if (t >= 1) {
+          state.current.x += state.pan.dx;
+          state.current.y += state.pan.dy;
+          state.target.x += state.pan.dx;
+          state.target.y += state.pan.dy;
+          state.piece.x += state.pan.dx;
+          state.piece.y += state.pan.dy;
+          state.pan = null;
+          state.mode = "ready";
+          state.power.value = state.power.min;
+          state.power.direction = 1;
+          state.power.wasInSafe = false;
+          updateMeterZone();
+          updateNeedle();
+          setStatus("看准绿色落点区，说“跳”", isListening ? "正在听：说“跳”。" : "语音未开启，可点“开启语音”。");
+        }
+      }
+
+      function updateFailDrop(now) {
+        if (state.mode !== "failed") {
+          state.piece.drop = 0;
+          return;
+        }
+
+        const elapsed = Math.max(0, now - state.failStart);
+        state.piece.drop = Math.pow(elapsed / 1000, 1.8) * 220;
+      }
+
+      function updatePower(dt) {
+        if (state.mode !== "ready") {
+          return;
+        }
+
+        state.power.value += state.power.direction * state.power.speed * dt;
+        if (state.power.value >= state.power.max) {
+          state.power.value = state.power.max;
+          state.power.direction = -1;
+        } else if (state.power.value <= state.power.min) {
+          state.power.value = state.power.min;
+          state.power.direction = 1;
+        }
+
+        updateNeedle();
+
+        if (state.target) {
+          const diff = state.power.value - state.target.distance;
+          const isSafe = Math.abs(diff) <= state.target.tolerance;
+          if (isSafe) {
+            const now = performance.now();
+            if (!state.power.wasInSafe && now - state.lastScanSound > 260) {
+              state.lastScanSound = now;
+              playScanSound();
+            }
+            state.power.wasInSafe = true;
+            hintEl.textContent = "好时机，说“跳”";
+          } else if (diff < 0) {
+            state.power.wasInSafe = false;
+            hintEl.textContent = "力度偏小，再等一下";
+          } else {
+            state.power.wasInSafe = false;
+            hintEl.textContent = "力度偏大，等指针回摆";
+          }
+        }
+      }
+
+      function frame(now) {
+        const dt = Math.min(0.04, (now - state.lastFrame) / 1000);
+        state.lastFrame = now;
+
+        updatePower(dt);
+        updateJumpAnimation(now);
+        updatePan(now);
+        updateFailDrop(now);
+        render();
+
+        requestAnimationFrame(frame);
+      }
+
+      function setupSpeech() {
+        if (!SpeechRecognition) {
+          micButton.disabled = true;
+          speechInfoEl.textContent = "当前浏览器不支持 Web Speech API，可用 Chrome 或 Edge 运行。";
+          return;
+        }
+
+        recognition = new SpeechRecognition();
+        recognition.lang = "zh-CN";
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.maxAlternatives = 1;
+
+        recognition.onstart = () => {
+          isListening = true;
+          micButton.textContent = "关闭语音";
+          micButton.classList.add("listening");
+          speechInfoEl.textContent = "正在听：说“跳”。";
+        };
+
+        recognition.onend = () => {
+          isListening = false;
+          micButton.textContent = "开启语音";
+          micButton.classList.remove("listening");
+          if (wantsListening) {
+            try {
+              recognition.start();
+            } catch (error) {
+              speechInfoEl.textContent = "语音识别正在重连。";
+            }
+          } else {
+            speechInfoEl.textContent = "语音已关闭。";
+          }
+        };
+
+        recognition.onerror = (event) => {
+          if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+            wantsListening = false;
+            speechInfoEl.textContent = "麦克风权限被拒绝，请在浏览器地址栏重新允许。";
+          } else if (event.error === "no-speech") {
+            speechInfoEl.textContent = "没有听到声音，再说一次“跳”。";
+          } else {
+            speechInfoEl.textContent = `语音识别提示：${event.error}`;
+          }
+        };
+
+        recognition.onresult = (event) => {
+          let transcript = "";
+          for (let i = event.resultIndex; i < event.results.length; i += 1) {
+            transcript += event.results[i][0].transcript;
+          }
+
+          if (transcript.includes("跳")) {
+            const now = performance.now();
+            if (now - lastSpeechJump > speechTriggerCooldown) {
+              lastSpeechJump = now;
+              triggerJump("voice");
+            }
+          }
+        };
+      }
+
+      function toggleSpeech() {
+        if (!recognition) {
+          return;
+        }
+
+        if (wantsListening) {
+          wantsListening = false;
+          recognition.stop();
+          return;
+        }
+
+        wantsListening = true;
+        try {
+          recognition.start();
+        } catch (error) {
+          speechInfoEl.textContent = "语音识别已在启动中。";
+        }
+      }
+
+      micButton.addEventListener("click", () => {
+        unlockAudio();
+        toggleSpeech();
+      });
+      jumpButton.addEventListener("click", () => {
+        unlockAudio();
+        triggerJump("button");
+      });
+      restartButton.addEventListener("click", () => {
+        unlockAudio();
+        resetGame();
+      });
+      window.addEventListener("resize", resizeCanvas);
+      window.addEventListener("keydown", (event) => {
+        if (event.code === "Space" || event.code === "KeyB") {
+          event.preventDefault();
+          unlockAudio();
+          triggerJump("keyboard");
+        }
+      });
+
+      setupSpeech();
+      resizeCanvas();
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
